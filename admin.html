@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>MEDCONNECT Admin</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #0b1120;
+  color: #f1f5f9;
+}
+
+header {
+  background: #111c33;
+  padding: 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid #263550;
+}
+
+header h2 {
+  margin: 0;
+  color: #60a5fa;
+}
+
+button {
+  border: none;
+  padding: 10px 15px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.logout {
+  background: #dc2626;
+  color: white;
+}
+
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 20px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  margin: 25px 0;
+}
+
+.stat {
+  background: #17243c;
+  padding: 20px;
+  border-radius: 12px;
+  border: 1px solid #263550;
+}
+
+.stat p {
+  color: #94a3b8;
+  margin-bottom: 8px;
+}
+
+.stat h2 {
+  margin: 0;
+  font-size: 30px;
+}
+
+.panel {
+  background: #17243c;
+  padding: 20px;
+  border-radius: 12px;
+  margin-top: 20px;
+  border: 1px solid #263550;
+}
+
+input {
+  width: 100%;
+  padding: 12px;
+  border-radius: 7px;
+  border: 1px solid #475569;
+  background: #0b1120;
+  color: white;
+  margin: 10px 0;
+}
+
+.student {
+  background: #0b1120;
+  border: 1px solid #334155;
+  padding: 16px;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+
+.student p {
+  color: #cbd5e1;
+  overflow-wrap: anywhere;
+}
+
+.approve {
+  background: #16a34a;
+  color: white;
+  margin: 4px;
+}
+
+.reject {
+  background: #dc2626;
+  color: white;
+  margin: 4px;
+}
+
+.view {
+  background: #2563eb;
+  color: white;
+  margin: 4px;
+}
+
+.refresh {
+  background: #7c3aed;
+  color: white;
+}
+
+.status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 20px;
+  background: #334155;
+  font-size: 12px;
+}
+
+#message {
+  margin-top: 15px;
+  color: #93c5fd;
+  overflow-wrap: anywhere;
+}
+
+#loginPanel {
+  max-width: 400px;
+  margin: 80px auto;
+}
+
+#loginPanel button {
+  width: 100%;
+  background: #2563eb;
+  color: white;
+}
+
+#idViewer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.9);
+  z-index: 10;
+  padding: 20px;
+  text-align: center;
+  overflow: auto;
+}
+
+#idViewer img {
+  max-width: 100%;
+  max-height: 75vh;
+  margin-top: 30px;
+}
+
+.close {
+  background: #dc2626;
+  color: white;
+  float: right;
+}
+
+@media(max-width: 650px) {
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  main {
+    padding: 12px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h2>MEDCONNECT Admin</h2>
+  <button class="logout" onclick="logout()">Logout</button>
+</header>
+
+<div id="loginPanel" class="panel" style="display:none;">
+  <h2>Administrator Login</h2>
+  <input id="email" type="email" placeholder="Admin email">
+  <input id="password" type="password" placeholder="Password">
+  <button onclick="login()">Login</button>
+</div>
+
+<main id="dashboard" style="display:none;">
+
+  <h1>Dashboard</h1>
+  <p>Manage MEDCONNECT student accounts.</p>
+
+  <div class="stats">
+
+    <div class="stat">
+      <p>Total Students</p>
+      <h2 id="total">0</h2>
+    </div>
+
+    <div class="stat">
+      <p>Pending</p>
+      <h2 id="pending">0</h2>
+    </div>
+
+    <div class="stat">
+      <p>Approved</p>
+      <h2 id="approved">0</h2>
+    </div>
+
+    <div class="stat">
+      <p>Rejected</p>
+      <h2 id="rejected">0</h2>
+    </div>
+
+  </div>
+
+  <section class="panel">
+
+    <h2>Student Management</h2>
+
+    <input
+      id="search"
+      type="search"
+      placeholder="Search by student name or college..."
+    >
+
+    <button class="refresh" onclick="loadStudents()">
+      Refresh Students
+    </button>
+
+    <p id="message">Checking administrator access...</p>
+
+    <div id="students">Loading students...</div>
+
+  </section>
+
+</main>
+
+<div id="idViewer">
+  <button class="close" onclick="closeID()">Close</button>
+  <h3>College ID Verification</h3>
+  <img id="idImage" alt="Student college ID">
+</div>
+
+<script>
+"use strict";
+
+// =====================================
+// 1. SUPABASE CONFIGURATION
+// =====================================
+
+const SUPABASE_URL = "https://gmwpqmtmivuumiopqyws.supabase.co";
+const SUPABASE_KEY = "sb_publishable_x6NM-TBh17mJIGN60pl6zw_6so9Teyh";
+
+const client = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_KEY
+);
+
+let allStudents = [];
+
+
+// =====================================
+// 2. HTML SECURITY
+// =====================================
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, function(char) {
+    return {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    }[char];
+  });
+}
+
+
+// =====================================
+// 3. ADMIN VERIFICATION
+// =====================================
+
+async function checkAdmin() {
+
+  const { data, error } = await client.auth.getSession();
+
+  if (error) throw error;
+
+  const user = data.session?.user;
+
+  if (!user) {
+    return false;
+  }
+
+  return user.app_metadata?.role === "admin";
+}
+
+
+// =====================================
+// 4. LOGIN
+// =====================================
+
+async function login() {
+
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  const { error } = await client.auth.signInWithPassword({
+    email,
+    password
+  });
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  await startDashboard();
+}
+
+
+// =====================================
+// 5. START DASHBOARD
+// =====================================
+
+async function startDashboard() {
+
+  const isAdmin = await checkAdmin();
+
+  if (!isAdmin) {
+
+    document.getElementById("dashboard").style.display = "none";
+    document.getElementById("loginPanel").style.display = "block";
+
+    document.getElementById("message")?.textContent;
+
+    return;
+  }
+
+  document.getElementById("loginPanel").style.display = "none";
+  document.getElementById("dashboard").style.display = "block";
+
+  await loadStudents();
+}
+
+
+// =====================================
+// 6. LOAD STUDENTS
+// =====================================
+
+async function loadStudents() {
+
+  const box = document.getElementById("students");
+  const message = document.getElementById("message");
+
+  message.textContent = "Loading student records...";
+  box.textContent = "Please wait...";
+
+  try {
+
+    if (!await checkAdmin()) {
+      throw new Error("Administrator access required.");
+    }
+
+    const { data, error } = await client
+      .from("profiles")
+      .select("id, full_name, college, status, verification_path")
+      .order("full_name");
+
+    if (error) throw error;
+
+    allStudents = data || [];
+
+    updateStats();
+    displayStudents();
+
+    message.textContent =
+      "Successfully loaded " + allStudents.length + " students.";
+
+  } catch (error) {
+
+    message.textContent = "ERROR: " + error.message;
+    box.textContent = "Could not load student records.";
+
+  }
+}
+
+
+// =====================================
+// 7. UPDATE STATISTICS
+// =====================================
+
+function updateStats() {
+
+  document.getElementById("total").textContent =
+    allStudents.length;
+
+  document.getElementById("pending").textContent =
+    allStudents.filter(s => s.status === "pending").length;
+
+  document.getElementById("approved").textContent =
+    allStudents.filter(s => s.status === "approved").length;
+
+  document.getElementById("rejected").textContent =
+    allStudents.filter(s => s.status === "rejected").length;
+}
+
+
+// =====================================
+// 8. DISPLAY STUDENTS
+// =====================================
+
+function displayStudents() {
+
+  const box = document.getElementById("students");
+
+  const search = document.getElementById("search")
+    .value.toLowerCase();
+
+  const filtered = allStudents.filter(s => {
+
+    const name = (s.full_name || "").toLowerCase();
+    const college = (s.college || "").toLowerCase();
+
+    return name.includes(search) || college.includes(search);
+
+  });
+
+  if (filtered.length === 0) {
+    box.innerHTML = "<p>No students found.</p>";
+    return;
+  }
+
+  box.innerHTML = filtered.map(s => {
+
+    let buttons = "";
+
+    if (s.status === "pending") {
+
+      buttons = `
+        <button class="approve"
+          onclick="changeStatus('${s.id}','approved')">
+          Approve
+        </button>
+
+        <button class="reject"
+          onclick="changeStatus('${s.id}','rejected')">
+          Reject
+        </button>
+      `;
+    }
+
+    const viewButton = s.verification_path
+      ? `<button class="view"
+           onclick="viewID('${s.id}')">
+           View College ID
+         </button>`
+      : "<p>College ID not uploaded.</p>";
+
+    return `
+      <div class="student">
+
+        <h3>${escapeHtml(s.full_name)}</h3>
+
+        <p>College: ${escapeHtml(s.college)}</p>
+
+        <p>Status:
+          <span class="status">
+            ${escapeHtml(s.status)}
+          </span>
+        </p>
+
+        ${viewButton}
+
+        ${buttons}
+
+      </div>
+    `;
+
+  }).join("");
+}
+
+
+// =====================================
+// 9. APPROVE / REJECT STUDENT
+// =====================================
+
+async function changeStatus(id, status) {
+
+  if (!["approved", "rejected"].includes(status)) return;
+
+  if (!await checkAdmin()) {
+    alert("Administrator access required.");
+    return;
+  }
+
+  const confirmed = confirm(
+    "Are you sure you want to " + status + " this student?"
+  );
+
+  if (!confirmed) return;
+
+  const { error } = await client
+    .from("profiles")
+    .update({ status: status })
+    .eq("id", id);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  document.getElementById("message").textContent =
+    "Student status updated successfully.";
+
+  await loadStudents();
+}
+
+
+// =====================================
+// 10. VIEW COLLEGE ID
+// =====================================
+
+async function viewID(id) {
+
+  try {
+
+    if (!await checkAdmin()) {
+      throw new Error("Administrator access required.");
+    }
+
+    const student = allStudents.find(s => s.id === id);
+
+    if (!student || !student.verification_path) {
+      throw new Error("College ID not found.");
+    }
+
+    const { data, error } = await client.storage
+      .from("verification-private")
+      .createSignedUrl(student.verification_path, 60);
+
+    if (error) throw error;
+
+    document.getElementById("idImage").src = data.signedUrl;
+
+    document.getElementById("idViewer").style.display = "block";
+
+  } catch (error) {
+
+    alert("Unable to view ID: " + error.message);
+
+  }
+}
+
+
+function closeID() {
+
+  document.getElementById("idImage").src = "";
+
+  document.getElementById("idViewer").style.display = "none";
+
+}
+
+
+// =====================================
+// 11. SEARCH
+// =====================================
+
+document.getElementById("search").addEventListener(
+  "input",
+  displayStudents
+);
+
+
+// =====================================
+// 12. LOGOUT
+// =====================================
+
+async function logout() {
+
+  const { error } = await client.auth.signOut();
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  window.location.href = "index.html";
+}
+
+
+// =====================================
+// 13. AUTOMATIC START
+// =====================================
+
+window.addEventListener("load", async function() {
+
+  try {
+
+    await startDashboard();
+
+  } catch (error) {
+
+    document.getElementById("message").textContent =
+      "Dashboard error: " + error.message;
+
+  }
+
+});
+
+</script>
+
+</body>
+</html>
