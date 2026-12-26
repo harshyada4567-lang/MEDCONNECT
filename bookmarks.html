@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Bookmarks | MEDCONNECT</title>
+
+<link rel="stylesheet" href="new-styles.css">
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+body {
+    background: #f5f6fc;
+}
+
+.bookmark-header {
+    margin-bottom: 25px;
+}
+
+.bookmark-header h1 {
+    color: #17233f;
+    font-size: 28px;
+    margin-bottom: 8px;
+}
+
+.bookmark-header p {
+    color: #68738a;
+}
+
+.bookmark-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 20px;
+}
+
+.bookmark-card {
+    background: white;
+    padding: 22px;
+    border-radius: 16px;
+    border: 1px solid #e8eaf2;
+    box-shadow: 0 4px 15px rgba(20,30,60,0.04);
+}
+
+.bookmark-card h3 {
+    color: #17233f;
+    margin: 0 0 12px;
+    font-size: 19px;
+}
+
+.bookmark-card p {
+    color: #68738a;
+    font-size: 14px;
+    margin: 10px 0;
+    line-height: 1.5;
+}
+
+.bookmark-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin: 12px 0;
+}
+
+.bookmark-tag {
+    background: #eeedff;
+    color: #635bdb;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 12px;
+}
+
+.bookmark-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.bookmark-actions button {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.download-btn {
+    background: #635bdb;
+    color: white;
+}
+
+.remove-btn {
+    background: #fff0f0;
+    color: #d64545;
+}
+
+.bookmark-message {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    color: #68738a;
+    text-align: center;
+}
+
+@media(max-width:600px) {
+    .bookmark-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header class="topbar">
+    <div class="logo">MEDCONNECT</div>
+    <div>Student Portal</div>
+</header>
+
+<div class="dashboard-layout">
+
+<aside class="sidebar">
+    <nav>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="resources.html">Resource Library</a>
+        <a href="upload.html">Upload Resources</a>
+        <a href="bookmarks.html" class="active">My Bookmarks</a>
+        <a href="contributions.html">My Contributions</a>
+        <a href="profile.html">My Profile</a>
+        <a href="#" id="logout">Logout</a>
+
+    <div class="bookmark-header">
+        <h1>My Bookmarks</h1>
+        <p>Your personally saved MBBS study resources.</p>
+    </div>
+
+    <div id="bookmarkMessage" class="bookmark-message">
+        Loading your bookmarks...
+    </div>
+
+    <div id="bookmarkGrid" class="bookmark-grid"></div>
+
+</main>
+</div>
+
+<script>
+
+// SUPABASE CONFIGURATION
+const SUPABASE_URL = "https://gmwpqmtmivuumiopqyws.supabase.co";
+const SUPABASE_KEY = "sb_publishable_x6NM-TBh17mJIGN60pl6zw_6so9Teyh";
+
+const client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+
+// CHECK STUDENT LOGIN AND APPROVAL
+async function checkStudent() {
+
+    const { data, error } = await client.auth.getUser();
+
+    if (error || !data.user) {
+        window.location.href = "index.html";
+        return false;
+    }
+
+    const user = data.user;
+
+    const { data: profile, error: profileError } =
+        await client
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .maybeSingle();
+
+    if (profileError || !profile || profile.status !== "approved") {
+        alert("Only approved students can access bookmarks.");
+        await client.auth.signOut();
+        window.location.href = "index.html";
+        return false;
+    }
+
+    return true;
+}
+
+
+// SAFE HTML DISPLAY
+function escapeHtml(value) {
+
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    }[char]));
+
+}
+
+
+// LOAD BOOKMARKS
+async function loadBookmarks() {
+
+    $("bookmarkMessage").textContent = "Loading bookmarks...";
+
+    const { data, error } = await client
+        .from("bookmarks")
+        .select(`
+            id,
+            resource_id,
+            created_at,
+            resources (
+                id,
+                title,
+                year,
+                subject,
+                type,
+                university,
+                college,
+                description,
+                file_path
+            )
+        `)
+        .order("created_at", { ascending: false });
+
+    if (error) {
+        $("bookmarkMessage").textContent =
+            "Unable to load bookmarks: " + error.message;
+        return;
+    }
+
+    $("bookmarkGrid").innerHTML = "";
+
+    if (!data || data.length === 0) {
+        $("bookmarkMessage").textContent =
+            "You haven't saved any resources yet. Visit the Resource Library to bookmark resources.";
+
+        return;
+    }
+
+    $("bookmarkMessage").textContent =
+        "You have saved " + data.length + " resources.";
+
+    data.forEach(item => {
+
+        const resource = item.resources;
+
+        if (!resource) return;
+
+        const card = document.createElement("article");
+
+        card.className = "bookmark-card";
+
+        card.innerHTML = `
+            <h3>${escapeHtml(resource.title)}</h3>
+
+            <div class="bookmark-tags">
+                <span class="bookmark-tag">
+                    ${escapeHtml(resource.year)}
+                </span>
+
+                <span class="bookmark-tag">
+                    ${escapeHtml(resource.subject)}
+                </span>
+
+                <span class="bookmark-tag">
+                    ${escapeHtml(resource.type)}
+                </span>
+            </div>
+
+            <p>
+                <b>College:</b>
+                ${escapeHtml(resource.college)}
+            </p>
+
+            <p>
+                <b>University:</b>
+                ${escapeHtml(resource.university)}
+            </p>
+
+            <p>
+                ${escapeHtml(resource.description || "No description available.")}
+            </p>
+        `;
+
+        const actions = document.createElement("div");
+        actions.className = "bookmark-actions";
+
+        const downloadButton = document.createElement("button");
+        downloadButton.className = "download-btn";
+        downloadButton.textContent = "Download";
+
+        downloadButton.onclick = () => downloadResource(resource.file_path);
+
+        const removeButton = document.createElement("button");
+        removeButton.className = "remove-btn";
+        removeButton.textContent = "Remove";
+
+        removeButton.onclick = () => removeBookmark(item.id);
+
+        actions.appendChild(downloadButton);
+        actions.appendChild(removeButton);
+
+        card.appendChild(actions);
+
+        $("bookmarkGrid").appendChild(card);
+
+    });
+
+}
+
+
+// DOWNLOAD RESOURCE
+async function downloadResource(path) {
+
+    if (!path) {
+        alert("File path is missing.");
+        return;
+    }
+
+    const { data, error } = await client
+        .storage
+        .from("resources")
+        .createSignedUrl(path, 60);
+
+    if (error) {
+        alert("Download error: " + error.message);
+        return;
+    }
+
+    window.open(data.signedUrl, "_blank", "noopener");
+
+}
+
+
+// REMOVE BOOKMARK
+async function removeBookmark(id) {
+
+    if (!confirm("Remove this resource from your bookmarks?")) {
+        return;
+    }
+
+    const { error } = await client
+        .from("bookmarks")
+        .delete()
+        .eq("id", id);
+
+    if (error) {
+        alert("Unable to remove bookmark: " + error.message);
+        return;
+    }
+
+    await loadBookmarks();
+
+}
+
+
+// LOGOUT
+$("logout").onclick = async function(event) {
+
+    event.preventDefault();
+
+    await client.auth.signOut();
+
+    window.location.href = "index.html";
+
+};
+
+
+// INITIALIZE PAGE
+async function initialize() {
+
+    const approved = await checkStudent();
+
+    if (approved) {
+        await loadBookmarks();
+    }
+
+}
+
+initialize();
+
+</script>
+
+</body>
+</html>

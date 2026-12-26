@@ -1,0 +1,284 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MEDCONNECT | Dashboard</title>
+<link rel="stylesheet" href="new-styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head><body><header class="topbar">
+  <a href="dashboard.html" class="logo">MED<span>CONNECT</span></a>
+  <div class="topbar-right">
+    <span id="studentYear" class="muted">MBBS Student</span>
+    <a href="profile.html" class="btn btn-secondary">My Profile</a>
+  </div>
+</header><div class="dashboard-layout"><aside class="sidebar">  <div class="sidebar-heading">WORKSPACE</div><a href="dashboard.html" class="active">▦ Dashboard</a>
+<a href="resources.html">▤ Resource Library</a>
+<a href="upload.html">＋ Upload Resources</a>
+
+  <div class="sidebar-heading">MY ACTIVITY</div><a href="bookmarks.html">☆ My Bookmarks</a>
+<a href="contributions.html">♧ My Contributions</a>
+
+  <div class="sidebar-heading">ACCOUNT</div><a href="profile.html">◉ My Profile</a>
+
+  <div class="sidebar-bottom">
+    <a href="#" id="logoutButton">↪ Logout</a>
+  </div></aside><main class="main-content">  <div class="page-heading">
+    <h1>Dashboard</h1>
+    <p>Your MBBS learning workspace.</p>
+  </div>  <section class="welcome-card">
+    <h2>Welcome back, <span id="studentName">Student</span>!</h2>
+    <p>Learn together. Grow together. Explore study resources from medical students across India.</p>
+  </section>  <section class="stats-grid"><div class="stat-card">
+  <span class="stat-label">Available Resources</span>
+  <span class="stat-number" id="totalResources">—</span>
+</div>
+
+<div class="stat-card">
+  <span class="stat-label">Your Contributions</span>
+  <span class="stat-number" id="myContributions">—</span>
+</div>
+
+<div class="stat-card">
+  <span class="stat-label">Your MBBS Year</span>
+  <span class="stat-number" id="myYear">—</span>
+</div>
+
+<div class="stat-card">
+  <span class="stat-label">Account Status</span>
+  <span class="stat-number" id="accountStatus">—</span>
+</div>
+
+  </section>  <div class="content-grid"><section class="panel">
+
+  <div class="panel-heading">
+    <h2>Recently Added Resources</h2>
+    <a href="resources.html">View all →</a>
+  </div>
+
+  <div id="recentResources">
+    <p class="muted">Loading resources...</p>
+  </div>
+
+</section>
+
+<section>
+
+  <div class="panel">
+    <div class="panel-heading">
+      <h2>Quick Actions</h2>
+    </div>
+
+    <p class="muted">Continue your learning journey.</p>
+
+    <p><a href="resources.html" class="btn">Explore Library</a></p>
+
+    <p><a href="upload.html" class="btn btn-secondary">Upload Material</a></p>
+
+    <p><a href="profile.html" class="btn btn-secondary">View Profile</a></p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-heading">
+      <h2>Explore MBBS Years</h2>
+    </div>
+
+    <div class="activity-item">
+      <a href="resources.html?year=1st%20Year">1st Year MBBS →</a>
+    </div>
+
+    <div class="activity-item">
+      <a href="resources.html?year=2nd%20Year">2nd Year MBBS →</a>
+    </div>
+
+    <div class="activity-item">
+      <a href="resources.html?year=3rd%20Year">3rd Year MBBS →</a>
+    </div>
+
+    <div class="activity-item">
+      <a href="resources.html?year=Final%20Year">Final Year MBBS →</a>
+    </div>
+  </div>
+
+</section>
+
+  </div>  <section class="panel">
+    <div class="panel-heading">
+      <h2>Your Recent Contributions</h2>
+      <a href="contributions.html">View all →</a>
+    </div><div id="myRecentUploads">
+  <p class="muted">Loading your contributions...</p>
+</div>
+
+  </section></main>
+</div><footer>MEDCONNECT • Built for MBBS students across India</footer><script>
+const SUPABASE_URL = "https://gmwpqmtmivuumiopqyws.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_x6NM-TBh17mJIGN60pl6zw_6so9Teyh";
+
+const client = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+async function startDashboard() {
+
+  const { data: { user }, error: authError } =
+    await client.auth.getUser();
+
+  if (authError || !user) {
+    window.location.href = "index.html";
+    return;
+  }
+
+  const { data: profile, error: profileError } =
+    await client.from("profiles")
+      .select("*")
+      .eq("id", user.id)
+      .maybeSingle();
+
+  if (profileError || !profile || profile.status !== "approved") {
+    alert("Your student account is not approved.");
+    await client.auth.signOut();
+    window.location.href = "index.html";
+    return;
+  }
+
+  document.getElementById("studentName").textContent =
+    profile.full_name || "Student";
+
+  document.getElementById("studentYear").textContent =
+    profile.year || "MBBS Student";
+
+  document.getElementById("myYear").textContent =
+    profile.year || "—";
+
+  document.getElementById("accountStatus").textContent =
+    "Approved";
+
+  await loadDashboardData(user.id);
+}
+
+async function loadDashboardData(userId) {
+
+  const { count: total, error: totalError } =
+    await client.from("resources")
+      .select("*", { count: "exact", head: true });
+
+  if (totalError) {
+    document.getElementById("totalResources").textContent = "—";
+  } else {
+    document.getElementById("totalResources").textContent =
+      total ?? 0;
+  }
+
+  const { count: mine, error: mineError } =
+    await client.from("resources")
+      .select("*", { count: "exact", head: true })
+      .eq("user_id", userId);
+
+  document.getElementById("myContributions").textContent =
+    mineError ? "—" : (mine ?? 0);
+
+  await loadRecentResources();
+  await loadMyUploads(userId);
+}
+
+async function loadRecentResources() {
+
+  const container = document.getElementById("recentResources");
+
+  const { data, error } = await client
+    .from("resources")
+    .select("id,title,year,subject,type,college,university,created_at")
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  if (error) {
+    container.textContent = error.message;
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    container.textContent = "No resources available yet.";
+    return;
+  }
+
+  container.innerHTML = "";
+
+  data.forEach(resource => {
+
+    const card = document.createElement("div");
+    card.className = "resource-card";
+
+    const title = document.createElement("h3");
+    title.textContent = resource.title;
+
+    const details = document.createElement("p");
+    details.textContent =
+      resource.year + " • " +
+      resource.subject + " • " +
+      resource.type;
+
+    const college = document.createElement("p");
+    college.textContent =
+      resource.college + " • " + resource.university;
+
+    card.appendChild(title);
+    card.appendChild(details);
+    card.appendChild(college);
+
+    container.appendChild(card);
+
+  });
+}
+
+async function loadMyUploads(userId) {
+
+  const container = document.getElementById("myRecentUploads");
+
+  const { data, error } = await client
+    .from("resources")
+    .select("title,subject,type,created_at")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(5);
+
+  if (error) {
+    container.textContent = error.message;
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    container.textContent = "You haven't uploaded any resources yet.";
+    return;
+  }
+
+  container.innerHTML = "";
+
+  data.forEach(item => {
+
+    const row = document.createElement("div");
+    row.className = "activity-item";
+
+    row.textContent =
+      item.title + " • " +
+      item.subject + " • " +
+      item.type;
+
+    container.appendChild(row);
+
+  });
+}
+
+document.getElementById("logoutButton").onclick = async function(e) {
+
+  e.preventDefault();
+
+  await client.auth.signOut();
+
+  window.location.href = "index.html";
+
+};
+
+startDashboard();
+</script></body>
+</html>

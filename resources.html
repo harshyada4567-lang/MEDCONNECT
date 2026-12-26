@@ -1,0 +1,377 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MEDCONNECT | Resource Library</title>
+<link rel="stylesheet" href="new-styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><style>
+.resource-results {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 16px;
+}
+
+.resource-results.list-view {
+  display: flex;
+  flex-direction: column;
+}
+
+.resource-results.list-view .resource-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+}
+
+.resource-card .resource-info {
+  min-width: 0;
+}
+
+.resource-card .resource-actions {
+  margin-top: 12px;
+}
+
+.view-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.view-buttons button.selected {
+  background: #5046c5;
+  color: white;
+}
+
+.search-box {
+  margin-bottom: 18px;
+}
+
+@media(max-width:950px) {
+  .resource-results {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+
+@media(max-width:600px) {
+  .resource-results {
+    grid-template-columns: 1fr;
+  }
+
+  .resource-results.list-view .resource-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+</style></head><body><header class="topbar">
+  <a href="dashboard.html" class="logo">MED<span>CONNECT</span></a>
+  <div class="topbar-right">
+    <a href="profile.html" class="btn btn-secondary">My Profile</a>
+  </div>
+</header><div class="dashboard-layout"><aside class="sidebar">  <div class="sidebar-heading">WORKSPACE</div>
+  <a href="dashboard.html">▦ Dashboard</a>
+  <a href="resources.html" class="active">▤ Resource Library</a>
+  <a href="upload.html">＋ Upload Resources</a>  <div class="sidebar-heading">MY ACTIVITY</div>
+  <a href="bookmarks.html">☆ My Bookmarks</a>
+  <a href="contributions.html">♧ My Contributions</a>  <div class="sidebar-heading">ACCOUNT</div>
+  <a href="profile.html">◉ My Profile</a>
+  <a href="#" id="logoutButton">↪ Logout</a></aside><main class="main-content">  <div class="page-heading">
+    <h1>Resource Library</h1>
+    <p>Discover study material shared by MBBS students across India.</p>
+  </div>  <section class="panel"><div class="panel-heading">
+  <h2>Find Study Resources</h2>
+
+  <div class="view-buttons">
+    <button id="cardView" class="btn selected">▦ Cards</button>
+    <button id="listView" class="btn btn-secondary">☰ List</button>
+  </div>
+</div>
+
+<div class="search-box">
+  <input id="searchText" type="search"
+  placeholder="Search by title, subject or keyword...">
+</div>
+
+<div class="filters">
+
+  <label>MBBS Year
+    <select id="filterYear">
+      <option value="">All Years</option>
+      <option>1st Year</option>
+      <option>2nd Year</option>
+      <option>3rd Year</option>
+      <option>Final Year</option>
+    </select>
+  </label>
+
+  <label>Resource Type
+    <select id="filterType">
+      <option value="">All Types</option>
+      <option>Question Paper</option>
+      <option>Assignment</option>
+      <option>Viva</option>
+      <option>Seminar PPT</option>
+      <option>Chart</option>
+      <option>Model</option>
+      <option>Practical</option>
+      <option>Notes</option>
+    </select>
+  </label>
+
+  <label>Subject
+    <input id="filterSubject" placeholder="e.g. Anatomy">
+  </label>
+
+  <label>College / University
+    <input id="filterCollege" placeholder="Search institution">
+  </label>
+
+</div>
+
+<button class="btn" id="searchButton">Search Resources</button>
+<button class="btn btn-secondary" id="resetButton">Reset Filters</button>
+
+<p id="resourceMessage" class="message"></p>
+
+  </section>  <section class="panel"><div class="panel-heading">
+  <h2>Available Resources</h2>
+  <span class="muted" id="resultCount"></span>
+</div>
+
+<div id="resourceResults" class="resource-results">
+  <p class="muted">Loading resources...</p>
+</div>
+
+  </section></main>
+</div><footer>MEDCONNECT • Built for MBBS students across India</footer><script>
+
+const SUPABASE_URL = "https://gmwpqmtmivuumiopqyws.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_x6NM-TBh17mJIGN60pl6zw_6so9Teyh";
+
+const client = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+let currentView = "card";
+
+function safeText(value) {
+  return String(value ?? "");
+}
+
+async function checkStudent() {
+
+  const { data: { user }, error } = await client.auth.getUser();
+
+  if (error || !user) {
+    window.location.href = "index.html";
+    return false;
+  }
+
+  const { data: profile, error: profileError } = await client
+    .from("profiles")
+    .select("status")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (profileError || !profile || profile.status !== "approved") {
+    alert("Only approved students can access resources.");
+    await client.auth.signOut();
+    window.location.href = "index.html";
+    return false;
+  }
+
+  return true;
+}
+
+async function loadResources() {
+
+  $("resourceMessage").textContent = "Searching...";
+  $("resourceResults").innerHTML = "";
+
+  let query = client
+    .from("resources")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  const year = $("filterYear").value;
+  const type = $("filterType").value;
+  const subject = $("filterSubject").value.trim();
+  const college = $("filterCollege").value.trim();
+  const search = $("searchText").value.trim();
+
+  if (year) query = query.eq("year", year);
+  if (type) query = query.eq("type", type);
+
+  if (subject) {
+    query = query.ilike("subject", "%" + subject + "%");
+  }
+
+  if (college) {
+    query = query.or(
+      "college.ilike.%" + college +
+      "%,university.ilike.%" + college + "%"
+    );
+  }
+
+  if (search) {
+    query = query.or(
+      "title.ilike.%" + search +
+      "%,subject.ilike.%" + search +
+      "%,description.ilike.%" + search + "%"
+    );
+  }
+
+  const { data, error } = await query.limit(100);
+
+  if (error) {
+    $("resourceMessage").textContent = error.message;
+    return;
+  }
+
+  $("resourceMessage").textContent = "";
+  $("resultCount").textContent = data.length + " results";
+
+  if (!data.length) {
+    $("resourceResults").textContent = "No matching resources found.";
+    return;
+  }
+
+  $("resourceResults").innerHTML = "";
+
+  data.forEach(resource => {
+
+    const card = document.createElement("article");
+    card.className = "resource-card";
+
+    const info = document.createElement("div");
+    info.className = "resource-info";
+
+    const title = document.createElement("h3");
+    title.textContent = safeText(resource.title);
+
+    const tag = document.createElement("span");
+    tag.className = "pill";
+    tag.textContent = safeText(resource.type);
+
+    const details = document.createElement("p");
+    details.textContent =
+      safeText(resource.year) + " • " +
+      safeText(resource.subject);
+
+    const institution = document.createElement("p");
+    institution.textContent =
+      safeText(resource.college) + " • " +
+      safeText(resource.university);
+
+    const description = document.createElement("p");
+    description.textContent =
+      safeText(resource.description || "No description provided.");
+
+    info.append(title, tag, details, institution, description);
+
+    const actions = document.createElement("div");
+    actions.className = "resource-actions";
+
+    const downloadButton = document.createElement("button");
+    downloadButton.className = "btn";
+    downloadButton.textContent = "Download";
+
+    downloadButton.onclick = () => downloadResource(resource.file_path);
+
+    actions.appendChild(downloadButton);
+
+    card.append(info, actions);
+
+    $("resourceResults").appendChild(card);
+
+  });
+
+  applyView();
+}
+
+async function downloadResource(path) {
+
+  const { data, error } = await client.storage
+    .from("resources")
+    .createSignedUrl(path, 60);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  window.open(data.signedUrl, "_blank", "noopener");
+}
+
+function applyView() {
+
+  const results = $("resourceResults");
+
+  if (currentView === "list") {
+    results.classList.add("list-view");
+    $("listView").classList.add("selected");
+    $("cardView").classList.remove("selected");
+    $("cardView").classList.add("btn-secondary");
+    $("listView").classList.remove("btn-secondary");
+  } else {
+    results.classList.remove("list-view");
+    $("cardView").classList.add("selected");
+    $("listView").classList.remove("selected");
+    $("listView").classList.add("btn-secondary");
+    $("cardView").classList.remove("btn-secondary");
+  }
+}
+
+$("cardView").onclick = function() {
+  currentView = "card";
+  applyView();
+};
+
+$("listView").onclick = function() {
+  currentView = "list";
+  applyView();
+};
+
+$("searchButton").onclick = loadResources;
+
+$("resetButton").onclick = function() {
+
+  $("searchText").value = "";
+  $("filterYear").value = "";
+  $("filterType").value = "";
+  $("filterSubject").value = "";
+  $("filterCollege").value = "";
+
+  loadResources();
+};
+
+$("logoutButton").onclick = async function(e) {
+
+  e.preventDefault();
+  await client.auth.signOut();
+  window.location.href = "index.html";
+
+};
+
+async function startPage() {
+
+  const allowed = await checkStudent();
+
+  if (!allowed) return;
+
+  const params = new URLSearchParams(window.location.search);
+  const selectedYear = params.get("year");
+
+  if (selectedYear) {
+    $("filterYear").value = selectedYear;
+  }
+
+  await loadResources();
+
+}
+
+startPage();
+
+</script></body>
+</html>

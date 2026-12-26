@@ -1,0 +1,229 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MEDCONNECT | Upload Resources</title>
+<link rel="stylesheet" href="new-styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head><body><header class="topbar">
+  <a href="dashboard.html" class="logo">MED<span>CONNECT</span></a>
+  <a href="profile.html" class="btn btn-secondary">My Profile</a>
+</header><div class="dashboard-layout"><aside class="sidebar">
+  <div class="sidebar-heading">WORKSPACE</div>
+  <a href="dashboard.html">▦ Dashboard</a>
+  <a href="resources.html">▤ Resource Library</a>
+  <a href="upload.html" class="active">＋ Upload Resources</a>  <div class="sidebar-heading">MY ACTIVITY</div>
+  <a href="bookmarks.html">☆ My Bookmarks</a>
+  <a href="contributions.html">♧ My Contributions</a>  <div class="sidebar-heading">ACCOUNT</div>
+  <a href="profile.html">◉ My Profile</a>
+  <a href="#" id="logoutButton">↪ Logout</a>
+</aside><main class="main-content">  <div class="page-heading">
+    <h1>Upload Resources</h1>
+    <p>Share useful study materials with MBBS students across India.</p>
+  </div>  <section class="form-card"><h2>Resource Information</h2>
+<p class="muted">Please provide accurate details about your resource.</p>
+
+<form id="uploadForm">
+
+  <div class="form-grid">
+
+    <label>
+      Resource Title *
+      <input id="rTitle" type="text" required
+      placeholder="e.g. Upper Limb Anatomy Notes">
+    </label>
+
+    <label>
+      MBBS Year *
+      <select id="rYear" required>
+        <option value="">Select Year</option>
+        <option>1st Year</option>
+        <option>2nd Year</option>
+        <option>3rd Year</option>
+        <option>Final Year</option>
+      </select>
+    </label>
+
+    <label>
+      Subject *
+      <input id="rSubject" type="text" required
+      placeholder="e.g. Anatomy">
+    </label>
+
+    <label>
+      Resource Type *
+      <select id="rType" required>
+        <option value="">Select Type</option>
+        <option>Question Paper</option>
+        <option>Assignment</option>
+        <option>Viva</option>
+        <option>Seminar PPT</option>
+        <option>Chart</option>
+        <option>Model</option>
+        <option>Practical</option>
+        <option>Notes</option>
+      </select>
+    </label>
+
+    <label>
+      University *
+      <input id="rUniversity" type="text" required
+      placeholder="Enter university name">
+    </label>
+
+    <label>
+      College *
+      <input id="rCollege" type="text" required
+      placeholder="Enter college name">
+    </label>
+
+  </div>
+
+  <label>
+    Description
+    <textarea id="rDescription" rows="4"
+    placeholder="Explain what this resource contains..."></textarea>
+  </label>
+
+  <div class="upload-area">
+    <h3>Select Resource File *</h3>
+    <p class="muted">PDF, PPT, DOC, DOCX or image files.</p>
+    <input id="resourceFile" type="file" required
+    accept=".pdf,.ppt,.pptx,.doc,.docx,.jpg,.jpeg,.png">
+  </div>
+
+  <p id="uploadMessage" class="message"></p>
+
+  <button type="submit" class="btn">Upload Resource</button>
+
+</form>
+
+  </section></main>
+</div><footer>MEDCONNECT • Share knowledge, grow together.</footer><script>
+
+const SUPABASE_URL = "https://gmwpqmtmivuumiopqyws.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_x6NM-TBh17mJIGN60pl6zw_6so9Teyh";
+
+const client = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+let currentUser = null;
+
+async function checkStudent() {
+
+  const { data, error } = await client.auth.getUser();
+
+  if (error || !data.user) {
+    window.location.href = "index.html";
+    return false;
+  }
+
+  currentUser = data.user;
+
+  const { data: profile, error: profileError } = await client
+    .from("profiles")
+    .select("status")
+    .eq("id", currentUser.id)
+    .maybeSingle();
+
+  if (profileError || !profile || profile.status !== "approved") {
+    alert("Only approved students can upload resources.");
+    await client.auth.signOut();
+    window.location.href = "index.html";
+    return false;
+  }
+
+  return true;
+}
+
+async function uploadResource(event) {
+
+  event.preventDefault();
+
+  $("uploadMessage").textContent = "Uploading...";
+
+  const file = $("resourceFile").files[0];
+
+  if (!file) {
+    $("uploadMessage").textContent = "Please select a file.";
+    return;
+  }
+
+  const maxSize = 20 * 1024 * 1024;
+
+  if (file.size > maxSize) {
+    $("uploadMessage").textContent =
+      "File size must be 20 MB or less.";
+    return;
+  }
+
+  const title = $("rTitle").value.trim();
+  const year = $("rYear").value;
+  const subject = $("rSubject").value.trim();
+  const type = $("rType").value;
+  const university = $("rUniversity").value.trim();
+  const college = $("rCollege").value.trim();
+  const description = $("rDescription").value.trim();
+
+  if (!title || !year || !subject || !type || !university || !college) {
+    $("uploadMessage").textContent = "Please complete all required fields.";
+    return;
+  }
+
+  const fileName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+
+  const path = currentUser.id + "/" + Date.now() + "-" + fileName;
+
+  const { error: storageError } = await client.storage
+    .from("resources")
+    .upload(path, file);
+
+  if (storageError) {
+    $("uploadMessage").textContent = storageError.message;
+    return;
+  }
+
+  const { error: databaseError } = await client
+    .from("resources")
+    .insert({
+      user_id: currentUser.id,
+      title: title,
+      year: year,
+      subject: subject,
+      type: type,
+      university: university,
+      college: college,
+      description: description,
+      file_path: path
+    });
+
+  if (databaseError) {
+    $("uploadMessage").textContent =
+      "File uploaded, but resource record could not be saved: " +
+      databaseError.message;
+    return;
+  }
+
+  $("uploadMessage").textContent =
+    "Resource uploaded successfully! Thank you for contributing.";
+
+  $("uploadForm").reset();
+
+}
+
+$("uploadForm").addEventListener("submit", uploadResource);
+
+$("logoutButton").onclick = async function(event) {
+  event.preventDefault();
+  await client.auth.signOut();
+  window.location.href = "index.html";
+};
+
+checkStudent();
+
+</script></body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MEDCONNECT | My Profile</title>
+<link rel="stylesheet" href="new-styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head><body><header class="topbar">
+  <a href="dashboard.html" class="logo">MED<span>CONNECT</span></a>
+</header><div class="dashboard-layout"><aside class="sidebar">
+  <div class="sidebar-heading">WORKSPACE</div>
+  <a href="dashboard.html">▦ Dashboard</a>
+  <a href="resources.html">▤ Resource Library</a>
+  <a href="upload.html">＋ Upload Resources</a>  <div class="sidebar-heading">MY ACTIVITY</div>
+  <a href="bookmarks.html">☆ My Bookmarks</a>
+  <a href="contributions.html">♧ My Contributions</a>  <div class="sidebar-heading">ACCOUNT</div>
+  <a href="profile.html" class="active">◉ My Profile</a>
+  <a href="#" id="logoutButton">↪ Logout</a>
+</aside><main class="main-content">  <div class="page-heading">
+    <h1>My Profile</h1>
+    <p>Manage and view your MEDCONNECT student account.</p>
+  </div>  <section class="panel"><div class="profile-header">
+  <div class="profile-avatar" id="avatar">M</div>
+  <div>
+    <h2 id="studentName">Loading...</h2>
+    <p id="studentEmail" class="muted"></p>
+    <span class="pill" id="studentStatus">Loading status...</span>
+  </div>
+</div>
+
+  </section>  <section class="panel"><h2>Student Information</h2>
+
+<div class="form-grid">
+
+  <div>
+    <p class="muted">Full Name</p>
+    <h3 id="fullName">—</h3>
+  </div>
+
+  <div>
+    <p class="muted">Email Address</p>
+    <h3 id="email">—</h3>
+  </div>
+
+  <div>
+    <p class="muted">MBBS Year</p>
+    <h3 id="year">—</h3>
+  </div>
+
+  <div>
+    <p class="muted">University</p>
+    <h3 id="university">—</h3>
+  </div>
+
+  <div>
+    <p class="muted">Medical College</p>
+    <h3 id="college">—</h3>
+  </div>
+
+  <div>
+    <p class="muted">Account Status</p>
+    <h3 id="status">—</h3>
+  </div>
+
+</div>
+
+  </section>  <section class="stats-grid"><div class="stat-card">
+  <h2 id="uploadCount">0</h2>
+  <p>My Contributions</p>
+</div>
+
+<div class="stat-card">
+  <h2 id="memberSince">—</h2>
+  <p>Member Since</p>
+</div>
+
+  </section>  <p id="profileMessage" class="message"></p></main>
+</div><footer>MEDCONNECT • Your student community across India.</footer><script>
+
+const SUPABASE_URL = "https://gmwpqmtmivuumiopqyws.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_x6NM-TBh17mJIGN60pl6zw_6so9Teyh";
+
+const client = window.supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY
+);
+
+const $ = id => document.getElementById(id);
+
+async function loadProfile() {
+
+  $("profileMessage").textContent = "Loading profile...";
+
+  const { data: authData, error: authError } =
+    await client.auth.getUser();
+
+  if (authError || !authData.user) {
+    window.location.href = "index.html";
+    return;
+  }
+
+  const user = authData.user;
+
+  const { data: profile, error } = await client
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (error || !profile) {
+    $("profileMessage").textContent =
+      error ? error.message : "Student profile not found.";
+    return;
+  }
+
+  const name = profile.full_name || "MEDCONNECT Student";
+  const email = user.email || "Not available";
+
+  $("studentName").textContent = name;
+  $("studentEmail").textContent = email;
+
+  $("avatar").textContent = name.charAt(0).toUpperCase();
+
+  $("fullName").textContent = name;
+  $("email").textContent = email;
+  $("year").textContent = profile.year || "Not provided";
+  $("university").textContent = profile.university || "Not provided";
+  $("college").textContent = profile.college || "Not provided";
+
+  const status = profile.status || "unknown";
+
+  $("status").textContent = status.toUpperCase();
+  $("studentStatus").textContent = status.toUpperCase();
+
+  if (status === "approved") {
+    $("studentStatus").style.background = "#dcfce7";
+    $("studentStatus").style.color = "#166534";
+  } else if (status === "pending") {
+    $("studentStatus").style.background = "#fef3c7";
+    $("studentStatus").style.color = "#92400e";
+  } else if (status === "rejected") {
+    $("studentStatus").style.background = "#fee2e2";
+    $("studentStatus").style.color = "#991b1b";
+  }
+
+  if (profile.created_at) {
+    $("memberSince").textContent =
+      new Date(profile.created_at).toLocaleDateString("en-IN", {
+        month: "short",
+        year: "numeric"
+      });
+  }
+
+  if (status === "approved") {
+
+    const { count, error: countError } = await client
+      .from("resources")
+      .select("*", { count: "exact", head: true })
+      .eq("user_id", user.id);
+
+    if (!countError) {
+      $("uploadCount").textContent = count ?? 0;
+    }
+
+  }
+
+  $("profileMessage").textContent = "";
+
+}
+
+$("logoutButton").onclick = async function(event) {
+
+  event.preventDefault();
+
+  await client.auth.signOut();
+
+  window.location.href = "index.html";
+
+};
+
+loadProfile();
+
+</script></body>
+</html>
