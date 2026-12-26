@@ -115,13 +115,16 @@ async function login() {
 
   if (p.status === "approved") {
     return msg("accountMsg", "Welcome! Your account is approved.");
+    await
+    loadResourcesAutomatically();
+    return;
   }
 }
 async function logout(){if(client)await client.auth.signOut();currentUser=null;msg("accountMsg","Logged out.")}
 async function search(){if(!client)return msg("resourceList","Connect Supabase to enable resource browsing.");const p=await getProfile();if(!p||p.status!=="approved")return msg("resourceList","Only approved student accounts can access resources.");let q=client.from("resources").select("*").order("created_at",{ascending:false});if($("filterYear").value)q=q.eq("year",$("filterYear").value);if($("filterSubject").value)q=q.ilike("subject",`%${$("filterSubject").value}%`);if($("filterType").value)q=q.eq("type",$("filterType").value);if($("filterCollege").value)q=q.or(`college.ilike.%${$("filterCollege").value}%,university.ilike.%${$("filterCollege").value}%`);const {data,error}=await q.limit(50);if(error)return msg("resourceList",error.message);$("resourceList").innerHTML="";if(!data.length)return msg("resourceList","No matching resources yet.");for(const r of data){const div=document.createElement("article");div.className="resource";div.innerHTML=`<b>${escapeHtml(r.title)}</b><div><span class="pill">${escapeHtml(r.year)}</span><span class="pill">${escapeHtml(r.subject)}</span><span class="pill">${escapeHtml(r.type)}</span></div><p>${escapeHtml(r.college)} • ${escapeHtml(r.university)}</p><p>${escapeHtml(r.description||"")}</p>`;const b=document.createElement("button");b.textContent="Download";b.onclick=()=>download(r.file_path);div.appendChild(b);$("resourceList").appendChild(div)}}
 function escapeHtml(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function download(path){const {data,error}=await client.storage.from("resources").createSignedUrl(path,60);if(error)return alert(error.message);window.open(data.signedUrl,"_blank","noopener")}
-async function upload(){if(!client)return msg("uploadMsg","Setup required: add your Supabase URL and anon key in app.js first.");const p=await getProfile();if(!p||p.status!=="approved")return msg("uploadMsg","Only approved student accounts can upload.");const f=$("resourceFile").files[0],title=$("rTitle").value.trim(),year=$("rYear").value,subject=$("rSubject").value.trim(),type=$("rType").value,university=$("rUniversity").value.trim(),college=$("rCollege").value.trim();if(!f||!title||!year||!subject||!type||!university||!college)return msg("uploadMsg","Complete all fields and choose a file.");const path=`${currentUser.id}/${Date.now()}-${f.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;const up=await client.storage.from("resources").upload(path,f);if(up.error)return msg("uploadMsg",up.error.message);const ins=await client.from("resources").insert({user_id:currentUser.id,title,year,subject,type,university,college,description:$("rDescription").value,file_path:path});if(ins.error)return msg("uploadMsg",ins.error.message);msg("uploadMsg","Uploaded successfully.");}
+async function upload(){if(!client)return msg("uploadMsg","Setup required: add your Supabase URL and anon key in app.js first.");const p=await getProfile();if(!p||p.status!=="approved")return msg("uploadMsg","Only approved student accounts can upload.");const f=$("resourceFile").files[0],title=$("rTitle").value.trim(),year=$("rYear").value,subject=$("rSubject").value.trim(),type=$("rType").value,university=$("rUniversity").value.trim(),college=$("rCollege").value.trim();if(!f||!title||!year||!subject||!type||!university||!college)return msg("uploadMsg","Complete all fields and choose a file.");const path=`${currentUser.id}/${Date.now()}-${f.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;const up=await client.storage.from("resources").upload(path,f);if(up.error)return msg("uploadMsg",up.error.message);const ins=await client.from("resources").insert({user_id:currentUser.id,title,year,subject,type,university,college,description:$("rDescription").value,file_path:path});if(ins.error)return msg("uploadMsg",ins.error.message);msg("uploadMsg","Uploaded successfully.");await search();}
 async function uploadCollegeID() {
   if (!client) return msg("accountMsg", "Supabase not connected.");
 
@@ -163,6 +166,19 @@ async function uploadCollegeID() {
   }
 
   msg("accountMsg", "College ID uploaded successfully. Awaiting admin approval.");
+}
+async function loadResourcesAutomatically() {
+  if (!client) return;
+
+  const { data: { user } } = await client.auth.getUser();
+
+  if (!user) return;
+
+  const p = await getProfile();
+
+  if (p && p.status === "approved") {
+    await search();
+  }
 }
 $("register").onclick=register;$("uploadCollegeIDButton").onclick = uploadCollegeID;$("login").onclick=login;$("logout").onclick=logout;$("search").onclick=search;$("uploadButton").onclick=upload;
 if(!configured){msg("accountMsg","Preview mode: connect a Supabase project to activate real registration, verification and uploads.");}
